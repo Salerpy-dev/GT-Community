@@ -1731,7 +1731,7 @@ html.v2 .gtKeys button{width:48px;height:48px;padding:0;background:none;border:n
 html.v2 .gtKeys .gtPlay{width:62px;height:62px;border-radius:50%;background:var(--ink);color:var(--bg)}
 .gtPlay:not(.playing) path:last-child,.gtPlay.playing path:first-child{display:none}
 .gtVideo:not(:empty){margin:12px 0;min-height:210px}
-.gtVideo iframe{border:0;width:100%;display:block}
+.gtVideo iframe{border:0;width:100%;min-height:210px;display:block}
 .gtTrack{background:#8885;height:4px;border-radius:9px;margin:20px 0 6px}
 .gtTrack i{display:block;width:0;height:100%;background:currentColor;border-radius:9px}
 .gtTimes{font-size:.82rem;opacity:.76;font-variant-numeric:tabular-nums}

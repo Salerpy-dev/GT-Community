@@ -1920,9 +1920,8 @@ ${monthTrendHtml(days, current)}
   function renderGrowth(target) {
     const guestCta = me.guest ? `<button type="button" class="primary wide v2GuestCta" onclick="openAuth('login')">เข้าสู่ระบบ / สมัครสมาชิก</button>` : ''
     const adminBtn = me.admin ? `<button type="button" class="choice v2AdminBtn" onclick="dashboard()">${icon('feed')}จัดการสมาชิก</button>` : ''
-    const groupsBtn = `<button type="button" class="choice v2AdminBtn" onclick="openGroups()">${icon('goal')}กลุ่มชาเลนจ์</button>`
     target.innerHTML = `<div class="v2ViewHead"><h1 lang="en">Profile</h1></div><section class="profileHead v2ProfileHead"><div class="initial big">${esc(Array.from(me.nickname || 'G')[0])}</div><div><h2>${esc(me.nickname || 'Guest')}</h2><small>${me.guest ? 'โหมด Guest · บันทึกในเบราว์เซอร์นี้' : esc(me.email)}</small></div><button type="button" class="iconBtn" aria-label="ตั้งค่า" title="ตั้งค่า" onclick="settings()">${icon('gear')}</button></section>
-${guestCta}${adminBtn}${groupsBtn}
+${guestCta}${adminBtn}
 <div class="segment">${[['log', 'บันทึก'], ['kpi', 'KPI เติบโต']].map(([k, label]) => `<button type="button" class="${profileTab === k ? 'on' : ''}" aria-pressed="${profileTab === k}" onclick="profileTab='${k}';growth()">${label}</button>`).join('')}</div>
 ${profileTab === 'kpi' ? kpiView() : `<div class="v2Section"><h2 lang="en">My Growth</h2><button type="button" class="v2GoalBtn" onclick="goals()">${icon('gear')}ตั้งเป้าหมาย</button></div><article class="v2GroupCard"><h3>กิจกรรมวันนี้</h3>${all.map((_, i) => activity(i, 0)).join('')}${customs().map(c => customActivity(c, 0)).join('')}</article><article class="v2GroupCard"><h3>ประวัติกิจกรรม GT</h3>${db.items.filter(x => !types.includes(x.type)).map(recent).join('') || '<p class="muted">กิจกรรมที่บันทึกเพิ่มเติมจะแสดงที่นี่</p>'}</article>`}
 <div class="v2FooterSwitchWrap"><a class="v2FooterSwitch" href="/classic">สลับไปเวอร์ชันคลาสสิก</a></div>`
@@ -2544,7 +2543,7 @@ ${all.map((k, i) => `<div class="goal" id="goal-${k}" ${active(i) ? '' : 'hidden
 
   function renderLibrary(target, tab) {
     const groups = [...new Set(db.items.filter(x => x.type === tab).flatMap(x => [x.cat, ...(Array.isArray(x.chapters) ? x.chapters.map(c => c.cat) : [])]).filter(Boolean))]
-    const seg = (tab === 'listen' || tab === 'read') ? `<div class="segment"><button type="button" class="${tab === 'listen' ? 'on' : ''}" aria-pressed="${tab === 'listen'}" onclick="go('listen')" aria-label="ฟัง" title="ฟัง">${icon('listen')}<span>ฟัง</span></button><button type="button" class="${tab === 'read' ? 'on' : ''}" aria-pressed="${tab === 'read'}" onclick="go('read')" aria-label="อ่าน" title="อ่าน">${icon('read')}<span>อ่าน</span></button></div>` : ''
+    const seg = `<div class="segment">${['listen', 'read', 'note'].map(k => `<button type="button" class="${tab === k ? 'on' : ''}" aria-pressed="${tab === k}" onclick="go('${k}')" aria-label="${sub[k]}" title="${sub[k]}">${icon(k)}<span>${sub[k]}</span></button>`).join('')}</div>`
     target.innerHTML = `${seg}<div class="v2ViewHead"><h1 lang="en">${({read:'Library',listen:'Listen',note:'Notes'})[tab]}</h1><button type="button" class="primary" onclick="edit('${tab}')">${icon('plus')}${['เพิ่มโน้ต', 'เพิ่มคลิป', 'เพิ่มหนังสือ'][types.indexOf(tab)]}</button></div><div class="searchBar v2SearchBar"><input id="q" type="search" placeholder="ค้นหา…" oninput="list()"><select aria-label="หมวดหมู่" id="filter" onchange="list()"><option value="">ทุกหมวด</option>${groups.map(c => '<option>' + esc(c) + '</option>').join('')}</select></div><div id="list" class="v2ItemList"></div>`
     if (tab === 'note') target.querySelector('.v2ViewHead').insertAdjacentHTML('afterend',
       `<aside class="journalPrompt"><p>“จงจำไว้ว่า ถ้าชีวิตของคุณมีค่ามากพอให้คิดถึง มันก็มีค่ามากพอให้เขียนถึง”</p><small>เรียบเรียงจาก <cite lang="en">Who Will Cry When You Die?</cite></small></aside>`)
@@ -2826,7 +2825,7 @@ ${all.map((k, i) => `<div class="goal" id="goal-${k}" ${active(i) ? '' : 'hidden
 
   // Keep the actual tab and its scroll position intact until the slide finishes.
   let pageSwipe = null
-  const dockKey = () => tab === 'listen' || tab === 'read' ? 'media' : tab
+  const dockKey = () => tab === 'listen' || tab === 'read' || tab === 'note' ? 'media' : tab
   const canSwipe = () => !busy && !modal.open && me?.status === 'active' &&
     !document.querySelector('nav[hidden]') && !window.getSelection()?.toString()
   const hasDraft = () => tab === 'feed' && Array.from(main.querySelectorAll('textarea,input[type=text],input:not([type])')).some(el => el.value.trim())
@@ -2853,7 +2852,7 @@ ${all.map((k, i) => `<div class="goal" id="goal-${k}" ${active(i) ? '' : 'hidden
       }
       panel.innerHTML = feedSkeleton()
     }
-    else renderLibrary(panel, key === 'media' ? mediaTab : key)
+    else if (key !== 'calendar') renderLibrary(panel, key === 'media' ? mediaTab : key)
     panel.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'))
     main.after(panel)
     return panel

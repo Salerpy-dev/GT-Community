@@ -1,4 +1,4 @@
-const $ = s => document.querySelector(s), modal = $('dialog'), main = $('main'), types = ['note', 'listen', 'read'], labels = { home: 'เป้าหมาย', note: 'สมุดจด', feed: 'ฟีด', media: 'ฟังและอ่าน', growth: 'โปรไฟล์' }, sub = { listen: 'ฟัง', read: 'อ่าน' }, units = ['เรื่อง', 'ครั้ง', 'หน้า'], titles = ['จดบันทึก', 'ฟังคลิป', 'อ่านหนังสือ'], key = 'better.v1'
+const $ = s => document.querySelector(s), modal = $('dialog'), main = $('main'), types = ['note', 'listen', 'read'], labels = { home: 'เป้าหมาย', calendar: 'ปฏิทิน', feed: 'ฟีด', media: 'ฟัง อ่าน จด', growth: 'โปรไฟล์' }, sub = { listen: 'ฟัง', read: 'อ่าน', note: 'จด' }, units = ['เรื่อง', 'ครั้ง', 'หน้า'], titles = ['จดบันทึก', 'ฟังคลิป', 'อ่านหนังสือ'], key = 'better.v1'
 const paths = {
   comment: 'M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z',
   heart: 'M12 21C10 19 2 14 2 8.5C2 3 9 1 12 6C15 1 22 3 22 8.5C22 14 14 19 12 21Z',
@@ -142,7 +142,7 @@ function go(k) {
     }
   }
   if (k === 'media') k = mediaTab
-  if (k === 'listen' || k === 'read') mediaTab = k
+  if (k === 'listen' || k === 'read' || k === 'note') mediaTab = k
   const y = k === 'feed' ? cachedFeed()?.y : 0
   tab = k
   render()
@@ -151,7 +151,7 @@ function go(k) {
 // Keep the same focusable buttons and dock indicator across page changes.
 function syncNav() {
   const nav = $('nav')
-  const navKey = (tab === 'listen' || tab === 'read') ? 'media' : tab
+  const navKey = (tab === 'listen' || tab === 'read' || tab === 'note') ? 'media' : tab
   if (!nav.querySelector('button')) {
     nav.innerHTML = Object.keys(labels).map(k => `<button class="${navKey === k ? 'active' : ''}" aria-label="${labels[k]}" title="${labels[k]}" aria-current="${navKey === k ? 'page' : 'false'}" onclick="go('${k}')">${icon(k === 'home' ? 'goal' : k === 'feed' ? 'home' : k === 'growth' ? 'profile' : k)}</button>`).join('')
     return
@@ -178,9 +178,10 @@ function render() {
     return
   }
   if (tab === 'growth') return growth()
+  if (tab === 'calendar') { main.innerHTML = ''; return }
   if (tab === 'home') return home()
   const groups = [...new Set(db.items.filter(x => x.type === tab).map(x => x.cat).filter(Boolean))]
-  const seg = (tab === 'listen' || tab === 'read') ? `<div class="segment"><button class="${tab === 'listen' ? 'on' : ''}" aria-pressed="${tab === 'listen'}" onclick="go('listen')" aria-label="ฟัง" title="ฟัง">${icon('listen')}</button><button class="${tab === 'read' ? 'on' : ''}" aria-pressed="${tab === 'read'}" onclick="go('read')" aria-label="อ่าน" title="อ่าน">${icon('read')}</button></div>` : ''
+  const segKeys = ['listen', 'read', 'note'], seg = segKeys.includes(tab) ? `<div class="segment">${segKeys.map(k => `<button class="${tab === k ? 'on' : ''}" aria-pressed="${tab === k}" onclick="go('${k}')" aria-label="${sub[k]}" title="${sub[k]}">${icon(k)}</button>`).join('')}</div>` : ''
   main.innerHTML = `${seg}<div class="row section"><h1>${labels[tab] || sub[tab]}</h1><button class="primary" onclick="edit('${tab}')">${icon('plus')}${['เพิ่มโน้ต', 'เพิ่มคลิป', 'เพิ่มหนังสือ'][types.indexOf(tab)]}</button></div><div class="searchBar"><input id="q" placeholder="ค้นหา" oninput="list()"><select aria-label="หมวดหมู่" id="filter" onchange="list()"><option value="">ทุกหมวด</option>${groups.map(c => '<option>' + esc(c) + '</option>').join('')}</select></div><div id="list"></div>`; list()
 }
 function count(k, p) { return db.items.filter(x => x.type === k).reduce((a, x) => a + x.log.reduce((b, l) => b + (l.d.startsWith(p) ? l.n : 0), 0), 0) }
@@ -252,14 +253,21 @@ function quick(k) {
   show(titles[types.indexOf(k)], `<button class="choice" onclick="edit('${k}')">${icon('plus')}เพิ่ม${k === 'read' ? 'หนังสือ' : 'คลิป'}</button>` + rows.map(x => `<button class="choice" onclick="${k === 'read' ? "edit('read','" + x.id + "',true)" : "modal.close();go('listen');$('#q').value=this.textContent.trim();list()"}">${badge(k)}${esc(x.title)}</button>`).join(''))
 }
 function checkpointKey(x) {
-  return key + '.listen.' + JSON.stringify([me.guest ? null : me.email, x.id])
+  return key + '.listen.' + JSON.stringify([me?.guest ? 'guest' : (me?.identity || me?.email || ''), x.id])
+}
+function validCheckpoint(point, x) {
+  return point && point.url === x.url && point.count === x.log.length &&
+    Number.isSafeInteger(point.time) && point.time > 0 ? point : null
+}
+function checkpointData(x) {
+  let local = null
+  try { local = validCheckpoint(JSON.parse(localStorage.getItem(checkpointKey(x))), x) } catch {}
+  const remote = validCheckpoint(x?.listenPos, x)
+  if (local && remote) return (Number(local.at) || 0) >= (Number(remote.at) || 0) ? local : remote
+  return local || remote
 }
 function checkpoint(x) {
-  try {
-    const point = JSON.parse(localStorage.getItem(checkpointKey(x)))
-    return point && point.url === x.url && point.count === x.log.length &&
-      Number.isSafeInteger(point.time) && point.time > 0 ? point.time : 0
-  } catch { return 0 }
+  return checkpointData(x)?.time || 0
 }
 function listenTime(t) {
   const pad = n => String(n).padStart(2,'0')
@@ -278,8 +286,7 @@ function resumeUrl(url, t) {
 }
 let currentClip
 function transport(x, time) {
-  let length = 0
-  try { if(time) length = Number(JSON.parse(localStorage.getItem(checkpointKey(x))).duration) || 0 } catch {}
+  const length = time ? (Number(checkpointData(x)?.duration) || 0) : 0
   const skip = n => `<button type="button" data-step="${n}" aria-label="${n<0?'ย้อน':'ข้าม'} 15 วินาที"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path transform="${n>0?'translate(36 0) scale(-1 1)':''}" d="M17 6a13 13 0 1 1-11 8M17 1l-5 5 5 5" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2"/><text x="18" y="24" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">15</text></svg></button>`
   return `<div class="gtDeck" data-id="${esc(x.id)}" onclick="clipControl(event,this)">
     <div class="gtVideo"></div>
@@ -315,7 +322,9 @@ function clipControl(event, deck) {
   currentClip?.stop()
   const host = deck.querySelector('.gtVideo'), play = deck.querySelector('.gtPlay')
   const storage = checkpointKey(x), count = x.log.length
-  let t = checkpoint(x), duration = 0, player, ready = false, playing = false, ended = false
+  const initialPoint = checkpointData(x)
+  let t = initialPoint?.time || 0, duration = Number(initialPoint?.duration) || 0, player, ready = false, playing = false, ended = false
+  let lastSavedTime = validCheckpoint(x.listenPos, x)?.time || 0, lastSavedAt = 0, seekSaveTimer = 0
   const rail=deck.querySelector('.gtSeek'), slider=rail.querySelector('input'), tip=rail.querySelector('output')
   let dragging=false, tipTimer
   function timeline(value,preview=false) {
@@ -357,17 +366,33 @@ function clipControl(event, deck) {
     play.setAttribute('aria-label',playing?'พัก':t?'เล่นต่อ':'เล่น')
   }
   function remember() {
+    const at = Date.now()
+    if (t > 0) x.listenPos = { time: t, duration, url: x.url, count, at }
+    else delete x.listenPos
     try {
-      if (t) localStorage.setItem(storage,JSON.stringify({time:t,url:x.url,count,duration}))
+      if (t) localStorage.setItem(storage,JSON.stringify({time:t,url:x.url,count,duration,at}))
       else localStorage.removeItem(storage)
     } catch {}
     paint()
   }
-  function sync() {
+  function persistClip(force = false, keepalive = false) {
+    const changed = force ? t !== lastSavedTime : (Math.abs(t - lastSavedTime) >= 30 && Date.now() - lastSavedAt >= 60000)
+    if (!changed) return
+    lastSavedTime = t
+    lastSavedAt = Date.now()
+    saveQuiet(keepalive)
+  }
+  function sync(persistNow = false) {
     if (!ready || ended || dragging) return
     duration = Math.floor(player.getDuration() || 0)
     t = Math.floor(player.getCurrentTime() || 0)
     remember()
+    if (persistNow) persistClip(true)
+    else persistClip(false)
+  }
+  function onPageHide() {
+    if (ready && !ended && !dragging) sync(false)
+    persistClip(true, true)
   }
   function seek(delta) {
     t = Math.min(duration || Infinity,Math.max(0,t+delta))
@@ -376,15 +401,19 @@ function clipControl(event, deck) {
     timeline(t,true)
     hideTip()
     remember()
+    clearTimeout(seekSaveTimer)
+    seekSaveTimer = setTimeout(() => persistClip(true), 1200)
   }
-  function stop() {
+  function stop(opts) {
     if (currentClip!==session) return
-    if (playing) sync()
+    if (ready && !ended && !dragging) sync(false)
+    clearTimeout(seekSaveTimer)
+    if (opts?.persist !== false) persistClip(true)
     currentClip=null
     slider.disabled=true
     slider.oninput=slider.onchange=slider.onpointerup=slider.onpointercancel=slider.onblur=null
     clearTimeout(timeout);clearInterval(timer);watch.disconnect()
-    window.removeEventListener('pagehide',sync)
+    window.removeEventListener('pagehide',onPageHide)
     player?.destroy?.()
     host.replaceChildren()
     playing=false;paint()
@@ -394,17 +423,16 @@ function clipControl(event, deck) {
     stop()
     toast('เล่นในหน้านี้ไม่ได้ เปิด YouTube ได้ที่เมนู ⋯')
   }
-  const session = currentClip = {deck,stop,command(delta) {
+  const session = currentClip = {deck,stop,isPlaying:()=>playing,command(delta) {
     if (delta) seek(delta)
     else if (ready) playing ? player.pauseVideo() : player.playVideo()
   }}
   const watch = new MutationObserver(()=>{if(!deck.isConnected)stop()})
   watch.observe(document.body,{childList:true,subtree:true})
-  const timer = setInterval(()=>{if(playing)sync()},1000)
+  const timer = setInterval(()=>{if(playing)sync(false)},1000)
   const timeout = setTimeout(fail,15000)
-  window.addEventListener('pagehide',sync)
+  window.addEventListener('pagehide',onPageHide)
   if (step) {
-    try { if(t) duration=Number(JSON.parse(localStorage.getItem(storage)).duration)||0 } catch {}
     seek(step);stop();return
   }
   function boot() {
@@ -412,8 +440,8 @@ function clipControl(event, deck) {
     const slot = document.createElement('div')
     host.append(slot)
     player = new YT.Player(slot,{videoId,width:'100%',height:'210',
-      playerVars:{playsinline:1,controls:0,fs:0,rel:0,start:t,origin:location.origin},events:{
-        onReady(e){if(currentClip!==session)return;clearTimeout(timeout);ready=true;e.target.playVideo()},
+      playerVars:{autoplay:0,controls:0,disablekb:1,fs:0,playsinline:1,rel:0,start:t,origin:location.origin},events:{
+        onReady(e){if(currentClip!==session)return;clearTimeout(timeout);ready=true;if(t>0)e.target.seekTo(t,true);e.target.playVideo()},
         onStateChange(e){
           if(currentClip!==session)return
           playing=e.data===1
@@ -421,8 +449,8 @@ function clipControl(event, deck) {
             ended=false
             duration=Math.floor(player.getDuration()||0)
           }
-          if(e.data===0){ended=true;t=0;remember();toast('ฟังจบแล้ว · บันทึกได้ที่ ⋯')}
-          else if(e.data===2)sync()
+          if(e.data===0){ended=true;t=0;remember();persistClip(true);toast('ฟังจบแล้ว · บันทึกได้ที่ ⋯')}
+          else if(e.data===2)sync(true)
           paint()
         },
         onAutoplayBlocked(){toast('แตะเล่นอีกครั้งเพื่อเริ่มฟัง')},
@@ -439,8 +467,8 @@ function clipControl(event, deck) {
     document.head.append(script)
   }
 }
-function listen(id) { currentClip?.stop(); const x = find(id); x.log.push({ d: day(), n: 1 }); touch(x); save('บันทึกการฟังแล้ว') }
-function undo(el) { currentClip?.stop(); let x = find(el.dataset.id); x.log.pop(); save('ย้อนการฟังแล้ว') }
+function listen(id) { currentClip?.stop({ persist: false }); const x = find(id); delete x.listenPos; try { localStorage.removeItem(checkpointKey(x)) } catch {} x.log.push({ d: day(), n: 1 }); touch(x); save('บันทึกการฟังแล้ว') }
+function undo(el) { currentClip?.stop({ persist: false }); let x = find(el.dataset.id); delete x.listenPos; try { localStorage.removeItem(checkpointKey(x)) } catch {} x.log.pop(); save('ย้อนการฟังแล้ว') }
 function touch(x) { x.updated = day(); db.items = [x, ...db.items.filter(y => y.id !== x.id)] }
 const field = (name, label, v = '', attrs = '') => `<label>${label}${attrs.includes('type="number"') ? `<div class="stepper"><button type="button" class="stepBtn" onclick="stepVal(this,-1)" aria-label="ลด ${esc(label)}">−</button><input name="${name}" value="${esc(v)}" ${attrs}><button type="button" class="stepBtn" onclick="stepVal(this,1)" aria-label="เพิ่ม ${esc(label)}">+</button></div>` : `<input name="${name}" value="${esc(v)}" ${attrs}>`}</label>`
 function stepVal(btn, dir) {
@@ -553,11 +581,11 @@ function edit(k, id = '', progress = false, source = '') {
   form(progress ? 'บันทึกการอ่าน' : (id ? 'แก้ไข' : 'เพิ่ม') + ({ note: 'โน้ต', listen: 'คลิป', read: 'หนังสือ' })[k],
     progress ? readingFields(x,true) :
       field('title', note ? 'หัวข้อหลัก' : book ? 'ชื่อหนังสือ' : 'ชื่อคลิป (เว้นว่างได้)', x.title, k === 'listen' ? '' : 'required') +
-      (book ? bookFields(x,id) : field('url', note ? 'ลิงก์อ้างอิง' : 'ลิงก์ YouTube', x.url || '', 'type="url" ' + (note ? '' : 'required'))) +
+      (book ? bookFields(x,id) : note ? '' : field('url', 'ลิงก์ YouTube', x.url || '', 'type="url" required')) +
       field('cat', k === 'listen' ? 'เพลย์ลิสต์ / หมวดหมู่' : 'หมวดหมู่', x.cat || '', 'list="cats" placeholder="เลือกหรือพิมพ์หมวดใหม่"') + catChipsHtml + '<datalist id="cats">' + cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</datalist>' +
       (note ? `<div class="noteChaptersWrap"><div class="noteChaptersHead"><b>เนื้อหาแยกบท</b><button type="button" class="secondary noteAddChap">+ เพิ่มบทใหม่</button></div><div class="noteChapters">${noteChapters.map((ch, i) => chapterRowHtml(ch, i, noteChapters.length)).join('')}</div></div><label class="checkInline"><input type="checkbox" name="pin" ${x.pin ? 'checked' : ''}> ปักหมุด</label>` : ''),
     v => {
-      v.url = (v.url || '').trim()
+      v.url = note ? (x.url || '') : (v.url || '').trim()
       v.cat = (v.cat || '').trim()
       if (v.url && (!validUrl(v.url) || k === 'listen' && !/(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(v.url).hostname))) return alert('กรุณาตรวจสอบลิงก์')
       if (note) {
@@ -656,6 +684,7 @@ function toggleTheme() {
 }
 paths.camera = 'M3 7H7L9 4H15L17 7H21V20H3ZM16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13Z'
 paths.media = 'M3 14V11A9 9 0 0 1 21 11V14M3 14H7V20H3ZM21 14H17V20H21Z'
+paths.calendar = 'M3 5H21V21H3ZM7 3V7M17 3V7M3 10H21'
 paths.profile = 'M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12M4 21Q4 15 12 15Q20 15 20 21'
 paths.custom = 'M12 3l2.6 5.3 5.9.9-4.3 4.2 1 5.9L12 16.5 6.8 19.3l1-5.9-4.3-4.2 5.9-.9Z'
 let initialDark = true
@@ -964,10 +993,10 @@ function editCover() {
   preview()
 }
 const states = { pending: 'รออนุมัติ', active: 'ใช้งานอยู่', suspended: 'ระงับสิทธิ์', rejected: 'ไม่อนุมัติ' }
-async function api(action, data = {}, controller = new AbortController()) {
+async function api(action, data = {}, controller = new AbortController(), opts = {}) {
   const timeout = setTimeout(() => controller.abort(), action === 'save' ? 30000 : 15000)
   try {
-    const r = await fetch('/api', { signal: controller.signal, method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-GT': '1' }, body: JSON.stringify({ action, identity: me?.identity, ...data }) })
+    const r = await fetch('/api', { signal: controller.signal, method: 'POST', cache: 'no-store', ...(opts.keepalive ? { keepalive: true } : {}), headers: { 'Content-Type': 'application/json', 'X-GT': '1' }, body: JSON.stringify({ action, identity: me?.identity, ...data }) })
     if (!r.ok) { let msg = ''; try { msg = (await r.json())?.message || '' } catch { }; throw Object.assign(new Error(msg), { code: r.status }) }
     return await r.json()
   } catch (e) {
@@ -1122,7 +1151,62 @@ function renderSaved() {
   render()
   try { finish?.() } catch { /* Feedback must never roll back a successful save. */ }
 }
+let quietSavePromise = null
+async function saveQuiet(keepalive = false) {
+  if (!me || me.status !== 'active') return false
+  if (me.guest) {
+    try { localStorage.setItem(key + '.guest', JSON.stringify(db)) } catch {}
+    return true
+  }
+  if (busy || quietSavePromise) return false
+  const task = (async () => {
+    try {
+      const result = await api('save', { data: db, revision: me.revision }, new AbortController(), { keepalive })
+      if (Number.isInteger(result?.revision)) me.revision = result.revision
+      return true
+    } catch { return false }
+    finally { if (quietSavePromise === task) quietSavePromise = null }
+  })()
+  quietSavePromise = task
+  return task
+}
+let memberSyncing = false, lastMemberSync = 0
+function isEditingDraft() {
+  if (modal.open || busy || quietSavePromise || currentClip?.isPlaying?.()) return true
+  const el = document.activeElement
+  if (!el || el === document.body) return false
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+}
+async function syncMemberSession(force = false) {
+  if (!me || me.guest || me.status !== 'active' || memberSyncing || document.hidden) return
+  if (isEditingDraft()) return
+  const now = Date.now()
+  if (!force && now - lastMemberSync < 5000) return
+  memberSyncing = true
+  lastMemberSync = now
+  try {
+    const session = await api('session')
+    if (!me || me.guest) return
+    if (session.guest || session.identity !== me.identity || session.status !== 'active') {
+      location.reload()
+      return
+    }
+    if (isEditingDraft()) return
+    if (Number.isInteger(session.revision) && session.revision > (me.revision ?? -1)) {
+      me = session
+      db = session.data || { items: [], goals: Array(16).fill(0) }
+      savedFeed = null
+      if (tab !== 'feed' && tab !== 'profile' && tab !== 'admin') render()
+    }
+  } catch { /* ignore transient offline errors */ }
+  finally { memberSyncing = false }
+}
+window.addEventListener('focus', () => syncMemberSession(true))
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncMemberSession(true) })
+setInterval(() => { if (!document.hidden) syncMemberSession(false) }, 30000)
+
 async function save(msg = 'บันทึกแล้ว') {
+  if (quietSavePromise) { try { await quietSavePromise } catch {} }
   if (busy) return false
   if (me.guest) {
     try { localStorage.setItem(key + '.guest', JSON.stringify(db)) }
@@ -1362,7 +1446,7 @@ function dailyMarkup(data) {
 function feedMarkup(data, posted, posts) {
   return document.documentElement.classList.contains('v2')
     ? `<section id="feedBody">
-        <div class="v2ViewHead"><h1 lang="en">Feed</h1><div class="v2HeadActions"><button type="button" class="secondary" onclick="openGroups?.()">กลุ่มชาเลนจ์</button><button type="button" class="primary" id="shareReport" onclick="composeReport()">${posted ? 'อัปเดตผลวันนี้' : 'แชร์ผลวันนี้'}</button></div></div>
+        <div class="v2ViewHead"><h1 lang="en">Feed</h1><div class="v2HeadActions"><button type="button" class="choice v2AdminBtn" onclick="openGroups()">${icon('goal')}กลุ่มชาเลนจ์</button><button type="button" class="primary" id="shareReport" onclick="composeReport()">${posted ? 'อัปเดตผลวันนี้' : 'แชร์ผลวันนี้'}</button></div></div>
         <article class="composer v2Composer"><form onsubmit="submitPost(event)"><div class="row mb-2"><b>เขียนโพสต์ใหม่</b><select name="tag" aria-label="หมวดหมู่โพสต์" class="tagSelect"><option value="แชร์ไอเดีย">แชร์ไอเดีย</option><option value="เป้าหมาย">เป้าหมาย</option><option value="รีวิวหนังสือ">รีวิวหนังสือ</option><option value="คำถาม">คำถาม</option><option value="">ทั่วไป</option></select></div><textarea name="body" maxlength="500" placeholder="${me.guest ? 'ทดลองอ่านฟีดได้ทันที หรือเข้าสู่ระบบเพื่อโพสต์ข้อความของคุณ...' : 'วันนี้ได้เรียนรู้อะไร หรือมีเป้าหมายอะไรอยากแชร์กับเพื่อนๆ?'}" oninput="$('#postLen').textContent=this.value.length+' / 500'" required></textarea><div class="row composerActions"><small id="postLen">0 / 500</small><button type="submit" class="primary">${me.guest ? 'เข้าสู่ระบบเพื่อโพสต์' : 'โพสต์ข้อความ'}</button></div></form></article>
         <div class="feedStream v2FeedStream">${posts.map(postCard).join('') || `<div class="v2GroupCard"><div class="empty">${icon('feed')}<span>ยังไม่มีโพสต์ข้อความในคอมมูนิตี้</span></div></div>`}</div>
         <div id="dailySection">${dailyMarkup(data)}</div></section>`
