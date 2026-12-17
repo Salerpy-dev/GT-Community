@@ -1,0 +1,1 @@
+ALTER TABLE members ADD COLUMN guide_pending INTEGER NOT NULL DEFAULT 0;

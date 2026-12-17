@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS push_devices (
+ endpoint TEXT PRIMARY KEY NOT NULL,
+ uid TEXT NOT NULL REFERENCES members(uid) ON DELETE CASCADE,
+ p256dh TEXT NOT NULL,
+ auth TEXT NOT NULL,
+ last_day TEXT NOT NULL DEFAULT '',
+ retry_at INTEGER NOT NULL DEFAULT 0,
+ attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS push_by_member ON push_devices(uid);

@@ -1,0 +1,1 @@
+ALTER TABLE push_devices ADD COLUMN test_after INTEGER NOT NULL DEFAULT 0;

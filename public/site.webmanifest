@@ -1,0 +1,10 @@
+{
+  "id": "/",
+  "name": "GT Community",
+  "short_name": "GT",
+  "lang": "th",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [{"src":"/icon.png","sizes":"180x180","type":"image/png"}]
+}

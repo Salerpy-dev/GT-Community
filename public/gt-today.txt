@@ -1,0 +1,129 @@
+// Variables used by Scriptable.
+// icon-color: teal; icon-glyph: check-double;
+// Run once in Scriptable to pair. The widget reads today's data on each refresh.
+const key = "gt.today.widget.token.v1"
+const invalid = "ข้อมูลไม่ถูกต้อง"
+const offline = "ซิงก์ไม่ได้ ลองอีกครั้ง"
+const pairAgain = "เปิด GT Today เพื่อจับคู่ใหม่"
+
+async function post(payload, token) {
+  const req = new Request("https://growthogether.getaup.workers.dev/api")
+  req.method = "POST"
+  req.headers = {
+    "Content-Type": "application/json",
+    "X-GT": "1",
+    "Cache-Control": "no-store",
+    ...(token ? {Authorization: "Bearer " + token} : {})
+  }
+  req.body = JSON.stringify(payload)
+  req.timeoutInterval = 10
+  req.onRedirect = () => null
+  let raw
+  try { raw = await req.loadString() } catch {}
+  const status = req.response && req.response.statusCode
+  if (status === 401 || status === 403) {
+    if (!token) throw "ลิงก์หมดอายุ กลับไปที่ GT แล้วคัดลอกชุดติดตั้งใหม่"
+    if (Keychain.contains(key) && Keychain.get(key) === token) Keychain.remove(key)
+    throw pairAgain
+  }
+  if (status !== 200 || raw === undefined) throw offline
+  try { return JSON.parse(raw) } catch { throw invalid }
+}
+
+function validToken(token) {
+  return typeof token === "string" && /^[a-f0-9]{64}$/i.test(token)
+}
+
+const setupCode = "GT_INSTALL_CODE"
+const installedKey = key + ".installed"
+async function exchange(code) {
+  const result = await post({action: "widgetPair", code})
+  if (!result || !validToken(result.token)) throw invalid
+  Keychain.set(key, result.token)
+  return result.token
+}
+async function pair() {
+  const alert = new Alert()
+  alert.title = "จับคู่ GT Today"
+  alert.message = "วางรหัสจับคู่ 32 ตัวจาก GT"
+  alert.addSecureTextField("รหัสจับคู่", "")
+  alert.addAction("จับคู่")
+  alert.addCancelAction("ยกเลิก")
+  if (await alert.presentAlert() !== 0) return null
+  const code = alert.textFieldValue(0).trim()
+  if (!/^[a-f0-9]{32}$/i.test(code)) throw "ตรวจสอบรหัสจับคู่ 32 ตัว"
+  return exchange(code.toLowerCase())
+}
+
+async function sync() {
+  let token = Keychain.contains(key) ? Keychain.get(key) : null
+  if (!validToken(token)) token = null
+  if (config.runsInWidget) {
+    if (!token) throw "เปิด GT Today เพื่อจับคู่"
+  } else {
+    const fresh = /^[a-f0-9]{32}$/.test(setupCode) &&
+      (!Keychain.contains(installedKey) || Keychain.get(installedKey) !== setupCode)
+    if (fresh) {
+      token = await exchange(setupCode)
+      Keychain.set(installedKey, setupCode)
+    } else if (token) {
+      const menu = new Alert()
+      menu.title = "GT Today"
+      menu.addAction("ซิงก์ตอนนี้")
+      menu.addAction("จับคู่ใหม่")
+      menu.addCancelAction("ยกเลิก")
+      const choice = await menu.presentAlert()
+      if (choice < 0) return null
+      if (choice === 1) token = null
+    }
+    if (!token) token = await pair()
+    if (!token) return null
+  }
+  const data = await post({action: "widgetRead"}, token)
+  const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
+  if (!data || data.date !== today || !Number.isInteger(data.count) ||
+      data.count < 0 || data.count > 500 || !Array.isArray(data.lines) ||
+      data.lines.length > 2 || !data.lines.every(line => typeof line === "string")) throw invalid
+  return data
+}
+
+function render(data, error) {
+  const widget = new ListWidget()
+  const family = config.widgetFamily
+  const circle = family === "accessoryCircular"
+  const inline = family === "accessoryInline"
+  const headline = data ? "GT · เหลือ " + data.count + " งาน" : inline ? error : "GT · รอซิงก์"
+  const top = widget.addText(circle ? (data ? String(data.count) : "GT !") : headline)
+  top.font = Font.boldSystemFont(14)
+  top.lineLimit = 1
+  top.minimumScaleFactor = 0.75
+  if (!circle && !inline) {
+    const lines = !data ? [error] : data.lines.length ? data.lines :
+      [data.count ? "วันนี้ " + data.date.slice(5).split("-").reverse().join("/") : "เสร็จครบแล้ว"]
+    for (const line of lines) {
+      const t = widget.addText(line)
+      t.font = Font.systemFont(11)
+      t.lineLimit = 1
+      t.minimumScaleFactor = 0.8
+    }
+  }
+  widget.refreshAfterDate = new Date(Date.now() + 15 * 60000)
+  return widget
+}
+
+let data, error
+try { data = await sync() } catch (e) {
+  error = typeof e === "string" ? e : offline
+}
+if (config.runsInWidget) {
+  Script.setWidget(render(data, error))
+} else if (error) {
+  const alert = new Alert()
+  alert.title = "GT Today"
+  alert.message = error
+  alert.addAction("ตกลง")
+  await alert.presentAlert()
+} else if (data) {
+  await render(data).presentAccessoryRectangular()
+}
+Script.complete()

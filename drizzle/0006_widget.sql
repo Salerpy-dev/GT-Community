@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS widget_links (
+  uid TEXT PRIMARY KEY NOT NULL REFERENCES members(uid) ON DELETE CASCADE,
+  digest TEXT UNIQUE NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('pending','active')),
+  expires INTEGER NOT NULL,
+  names INTEGER NOT NULL DEFAULT 0
+);
