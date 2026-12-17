@@ -572,6 +572,8 @@ function edit(k, id = '', progress = false, source = '') {
   const cats = [...new Set(db.items.flatMap(it => [it.cat, ...(Array.isArray(it.chapters) ? it.chapters.map(c => c.cat) : [])]).filter(Boolean))]
   const noteChapters = note ? (Array.isArray(x.chapters) && x.chapters.length ? x.chapters : [{ id: uid(), title: x.title || '', cat: x.cat || '', body: x.body || '' }]) : []
   const catChipsHtml = cats.length ? `<div class="noteCatChips" role="group" aria-label="เลือกหมวดหมู่ด่วน">${cats.map(c => `<button type="button" class="choice" data-pick-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''
+  const noteCatOpts = note ? [...new Set([...cats, x.cat].filter(Boolean))] : []
+  const noteCatHtml = `<div class="noteCatBox" data-note-cat><label>หมวดหมู่<select name="cat"><option value="">ไม่ระบุ</option>${noteCatOpts.map(c => `<option value="${esc(c)}"${c === x.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}<option value="">+ เพิ่มหมวดหมู่ใหม่</option></select></label></div>`
   const chapterRowHtml = (ch, idx, total) => `<div class="noteChapterRow" data-ch-id="${esc(ch.id || uid())}">
     <div class="noteChapterHead"><b>บทที่ ${idx + 1}</b><button type="button" class="text danger noteDelChap"${total <= 1 ? ' hidden' : ''}>ลบบท</button></div>
     <label>หัวข้อบท<input data-ch-title maxlength="120" value="${esc(ch.title || '')}" placeholder="เช่น การออมเงิน / ความสัมพันธ์"></label>
@@ -582,13 +584,16 @@ function edit(k, id = '', progress = false, source = '') {
     progress ? readingFields(x,true) :
       field('title', note ? 'หัวข้อหลัก' : book ? 'ชื่อหนังสือ' : 'ชื่อคลิป (เว้นว่างได้)', x.title, k === 'listen' ? '' : 'required') +
       (book ? bookFields(x,id) : note ? '' : field('url', 'ลิงก์ YouTube', x.url || '', 'type="url" required')) +
-      field('cat', k === 'listen' ? 'เพลย์ลิสต์ / หมวดหมู่' : 'หมวดหมู่', x.cat || '', 'list="cats" placeholder="เลือกหรือพิมพ์หมวดใหม่"') + catChipsHtml + '<datalist id="cats">' + cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</datalist>' +
+      (note ? noteCatHtml : field('cat', k === 'listen' ? 'เพลย์ลิสต์ / หมวดหมู่' : 'หมวดหมู่', x.cat || '', 'list="cats" placeholder="เลือกหรือพิมพ์หมวดใหม่"') + catChipsHtml) + '<datalist id="cats">' + cats.map(c => '<option>' + esc(c) + '</option>').join('') + '</datalist>' +
       (note ? `<div class="noteChaptersWrap"><div class="noteChaptersHead"><b>เนื้อหาแยกบท</b><button type="button" class="secondary noteAddChap">+ เพิ่มบทใหม่</button></div><div class="noteChapters">${noteChapters.map((ch, i) => chapterRowHtml(ch, i, noteChapters.length)).join('')}</div></div><label class="checkInline"><input type="checkbox" name="pin" ${x.pin ? 'checked' : ''}> ปักหมุด</label>` : ''),
     v => {
       v.url = note ? (x.url || '') : (v.url || '').trim()
       v.cat = (v.cat || '').trim()
-      if (v.url && (!validUrl(v.url) || k === 'listen' && !/(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(v.url).hostname))) return alert('กรุณาตรวจสอบลิงก์')
+      if (!note && v.url && (!validUrl(v.url) || k === 'listen' && !/(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(v.url).hostname))) return alert('กรุณาตรวจสอบลิงก์')
       if (note) {
+        const catSel = modal.querySelector('select[name="cat"]')
+        const newCatInp = modal.querySelector('[data-new-cat]')
+        v.cat = catSel && catSel.selectedIndex === catSel.options.length - 1 ? (newCatInp?.value || '').trim() : (catSel?.value || '').trim()
         const rows = Array.from(modal.querySelectorAll('.noteChapterRow')).map(row => ({
           id: row.dataset.chId || uid(),
           title: (row.querySelector('[data-ch-title]')?.value || '').trim(),
@@ -617,6 +622,23 @@ function edit(k, id = '', progress = false, source = '') {
     const catInp = modal.querySelector('input[name="cat"]')
     modal.querySelectorAll('[data-pick-cat]').forEach(btn => {
       btn.onclick = () => { if (catInp) catInp.value = btn.dataset.pickCat }
+    })
+  }
+  if (note) {
+    const catSel = modal.querySelector('select[name="cat"]')
+    const catBox = modal.querySelector('[data-note-cat]')
+    catSel?.addEventListener('change', () => {
+      const isNew = catSel.selectedIndex === catSel.options.length - 1
+      const existing = modal.querySelector('[data-new-cat]')
+      if (isNew && !existing && catBox) {
+        const tmp = document.createElement('div')
+        tmp.innerHTML = '<label>ชื่อหมวดหมู่ใหม่<input data-new-cat maxlength="50" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่"></label>'
+        const lbl = tmp.firstElementChild
+        catBox.after(lbl)
+        lbl.querySelector('input')?.focus()
+      } else if (!isNew && existing) {
+        existing.closest('label')?.remove()
+      }
     })
   }
   if (note) {

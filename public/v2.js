@@ -1876,7 +1876,6 @@ ${monthTrendHtml(days, current)}
         <button type="button" class="notePage" onclick="edit('note','${id}')" aria-label="แก้ไข ${esc(x.title)}">
           <strong>${esc(x.title)}</strong>${noteBodyHtml}
         </button>
-        ${x.url?`<a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">เปิดลิงก์</a>`:''}
         ${src?`<button class="text" onclick="edit('${src.type}','${src.id}')">ดูต้นทาง · ${esc(src.title)}</button>`:''}
         ${linkedHtml?`<div class="v2LinkedNotes">${linkedHtml}</div>`:''}
       </article>`
